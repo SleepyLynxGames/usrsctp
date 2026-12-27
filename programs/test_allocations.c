@@ -41,6 +41,7 @@
  *   reuse. Fails if the library was built with lower SCTP_ZONE_CACHE_* limits.
  * - Bursts larger than what is kept for reuse arrive intact, and the memory
  *   kept afterwards is bounded.
+ * - Binding and connecting fail cleanly without memory for the address.
  * - Sending fails cleanly when a cluster or its reference count cannot be
  *   allocated, and works again afterwards.
  * - Messages sent and received by several threads at once arrive intact.
@@ -457,12 +458,19 @@ test_failure(void)
 {
 	/* A cluster, and its reference count in the smallest element of a zone */
 	static const size_t sizes[] = { 2048, sizeof(void *) };
+	struct sockaddr_conn sconn;
 	char message[MAX_MESSAGE_SIZE];
 	unsigned long before;
 	unsigned int accepted;
 	size_t i;
 	ssize_t n;
 	int ms;
+
+	memset(&sconn, 0, sizeof(sconn));
+	atomic_store(&failing_size, sizeof(sconn));
+	CHECK(usrsctp_bind(endpoint_a.sock, (struct sockaddr *)&sconn, sizeof(sconn)) == -1 && errno == ENOMEM);
+	CHECK(usrsctp_connect(endpoint_a.sock, (struct sockaddr *)&sconn, sizeof(sconn)) == -1 && errno == ENOMEM);
+	atomic_store(&failing_size, 0);
 
 	for (i = 0; i < sizeof(sizes) / sizeof(sizes[0]); i++) {
 		before = atomic_load(&failed_allocations);
