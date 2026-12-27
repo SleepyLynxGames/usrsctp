@@ -2,9 +2,9 @@ name: Build with CMake
 
 on:
   push:
-    branches: [ master, github-actions ]
+    branches: [ main ]
   pull_request:
-    branches: [ master ]
+    branches: [ main ]
 
 jobs:
   build:
