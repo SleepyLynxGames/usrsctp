@@ -114,6 +114,7 @@ It must be called while usrsctp is not initialized, so before `usrsctp_init()` o
 
 * The functions are called from several threads, and while locks of usrsctp are held. They must be thread-safe and must not call usrsctp.
 * `malloc_func` must return memory with the same alignment as `malloc()`, or `NULL` if there is none. `free_func` is never called with `NULL`.
+* A thread receiving from a UDP or raw socket stops for good if it gets `NULL`. Nothing more arrives on its socket until `usrsctp_finish()` and a new `usrsctp_init()`.
 * The data passed to the `receive_cb` of `usrsctp_socket()` comes from `malloc_func`. The application has to free it with the matching function instead of `free()`.
 * Free the results of `usrsctp_getpaddrs()`, `usrsctp_getladdrs()` and `usrsctp_dumppacket()` before changing the functions.
 * Memory allocated by the operating system or by other libraries on behalf of usrsctp is not covered.

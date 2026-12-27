@@ -909,6 +909,10 @@ struct socket;
  * malloc_func must return memory aligned as that of malloc(), or 0 if there is
  * none. free_func is never called with 0.
  *
+ * A thread receiving from a UDP or raw socket stops for good if it gets 0.
+ * Nothing more arrives on its socket until usrsctp_finish() and a new
+ * usrsctp_init().
+ *
  * The data passed to the receive callback of usrsctp_socket() is allocated with
  * malloc_func, and the application has to free it accordingly.
  *
