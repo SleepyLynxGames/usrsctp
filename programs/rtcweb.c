@@ -316,6 +316,10 @@ request_more_o_streams(struct peer_connection *pc)
 	return;
 }
 
+#if defined(_WIN32) && !defined(__MINGW32__)
+#pragma warning( push )
+#pragma warning( disable : 4815 ) /* the request is sent without a label */
+#endif /* defined(_WIN32) && !defined(__MINGW32__) */
 static int
 send_open_request_message(struct socket *sock, uint16_t o_stream, uint8_t unordered, uint16_t pr_policy, uint32_t pr_value)
 {
@@ -361,6 +365,9 @@ send_open_request_message(struct socket *sock, uint16_t o_stream, uint8_t unorde
 		return (1);
 	}
 }
+#if defined(_WIN32) && !defined(__MINGW32__)
+#pragma warning( pop )
+#endif /* defined(_WIN32) && !defined(__MINGW32__) */
 
 static int
 send_open_response_message(struct socket *sock, uint16_t o_stream, uint16_t i_stream)
