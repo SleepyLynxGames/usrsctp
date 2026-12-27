@@ -902,6 +902,7 @@ struct socket;
  * Replaces malloc() and free() for all memory the library allocates. Passing 0
  * for both restores the defaults. Must be called while the library is not
  * initialized: before usrsctp_init(), or after a successful usrsctp_finish().
+ * Must not run at the same time as either of them.
  *
  * The functions are called from several threads, some of them while holding
  * locks of the library, so they must be thread-safe and must not call the library.

@@ -145,7 +145,7 @@ struct sctp_zone_list {
 	userland_mutex_t mtx;
 	void *head; /* a free element holds the pointer to the next one */
 	unsigned int count;
-	char padding[64]; /* keeps the lists in different cache lines */
+	char padding[128]; /* keeps the lists in different cache lines, up to 128 bytes on Apple Silicon */
 };
 
 static unsigned int

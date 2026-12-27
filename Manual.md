@@ -110,7 +110,7 @@ int usrsctp_set_allocators(void *(*malloc_func)(size_t size),
                            void (*free_func)(void *ptr))
 ```
 
-It must be called while usrsctp is not initialized, so before `usrsctp_init()` or after `usrsctp_finish()` succeeded. Passing `NULL` for both functions restores the defaults. The return code is 0 on success and -1 in case of an error, with `errno` set to `EINVAL` if only one function is given or to `EBUSY` if usrsctp is initialized.
+It must be called while usrsctp is not initialized, so before `usrsctp_init()` or after `usrsctp_finish()` succeeded, and must not run at the same time as either of them. Passing `NULL` for both functions restores the defaults. The return code is 0 on success and -1 in case of an error, with `errno` set to `EINVAL` if only one function is given or to `EBUSY` if usrsctp is initialized.
 
 * The functions are called from several threads, and while locks of usrsctp are held. They must be thread-safe and must not call usrsctp.
 * `malloc_func` must return memory with the same alignment as `malloc()`, or `NULL` if there is none. `free_func` is never called with `NULL`.
