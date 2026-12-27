@@ -56,3 +56,9 @@ jobs:
               --config ${{ matrix.cmake_build_type }} \
               --target install \
               --clean-first
+
+    - name: Check that steady traffic does not allocate
+      if: runner.os != 'Windows'
+      shell: bash
+      run: |
+        ./cmake_build/programs/test_allocations
