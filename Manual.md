@@ -101,6 +101,26 @@ void usrsctp_init(uint16_t udp_port)
 
 As it is not always possible to send data directly over SCTP because not all NAT boxes can process SCTP packets, the data can be sent over UDP. To encapsulate SCTP into UDP a UDP port has to be specified, to which the datagrams can be sent. This local UDP port  is set with the parameter `udp_port`. The default value is 9899, the standard UDP encapsulation port. If UDP encapsulation is not necessary, the UDP port has to be set to 0.
 
+### usrsctp_set_allocators()
+
+By default, usrsctp allocates memory with `malloc()` and `free()`. An application can replace them with its own functions. The function prototype is
+
+```c
+int usrsctp_set_allocators(void *(*malloc_func)(size_t size),
+                           void (*free_func)(void *ptr))
+```
+
+It must be called while usrsctp is not initialized, so before `usrsctp_init()` or after `usrsctp_finish()` succeeded, and must not run at the same time as either of them. Passing `NULL` for both functions restores the defaults. The return code is 0 on success and -1 in case of an error, with `errno` set to `EINVAL` if only one function is given or to `EBUSY` if usrsctp is initialized.
+
+* The functions are called from several threads, and while locks of usrsctp are held. They must be thread-safe and must not call usrsctp.
+* `malloc_func` must return memory with the same alignment as `malloc()`, or `NULL` if there is none. `free_func` is never called with `NULL`.
+* A thread receiving from a UDP or raw socket stops for good if it gets `NULL`. Nothing more arrives on its socket until `usrsctp_finish()` and a new `usrsctp_init()`.
+* The data passed to the `receive_cb` of `usrsctp_socket()` comes from `malloc_func`. The application has to free it with the matching function instead of `free()`.
+* Free the results of `usrsctp_getpaddrs()`, `usrsctp_getladdrs()` and `usrsctp_dumppacket()` before changing the functions.
+* Memory allocated by the operating system or by other libraries on behalf of usrsctp is not covered.
+
+usrsctp keeps freed packet buffers and message entries for reuse, so that a steady flow of small messages does not allocate. It keeps at most about 900 KB in total on 64-bit platforms, and frees it in `usrsctp_finish()`. The limits are the `SCTP_ZONE_CACHE_*` macros in `sctp_os_userspace.h`, and can be overridden when compiling. Setting them to 0 disables the reuse, as building with AddressSanitizer or MemorySanitizer does.
+
 ### usrsctp_finish()
 
 At the end of the program `usrsctp_finish()` should be called to free all the memory that has been allocated before. The function prototype is

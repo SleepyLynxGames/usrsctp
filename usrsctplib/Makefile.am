@@ -36,7 +36,7 @@ libusrsctp_la_SOURCES  = user_atomic.h \
                          user_inpcb.h \
                          user_ip_icmp.h \
                          user_ip6_var.h \
-                         user_malloc.h \
+                         user_malloc.c user_malloc.h \
                          user_mbuf.c \
                          user_mbuf.h \
                          user_queue.h \

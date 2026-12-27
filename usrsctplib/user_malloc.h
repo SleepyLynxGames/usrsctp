@@ -188,14 +188,19 @@ Start copy: Copied code for __Userspace__ */
 #define	MALLOC_DECLARE(type) \
 	extern struct malloc_type type[1]
 
-#define	FREE(addr, type) free((addr))
+/* The allocator set with usrsctp_set_allocators(), malloc() and free() by default */
+void *sctp_userspace_malloc(size_t size);
+void *sctp_userspace_calloc(size_t count, size_t size);
+void sctp_userspace_free(void *ptr);
+
+#define	FREE(addr, type) sctp_userspace_free((addr))
 
 /* changed definitions of MALLOC and FREE */
 /* Using memset if flag M_ZERO is specified. Todo: M_WAITOK and M_NOWAIT */
 #define	MALLOC(space, cast, size, type, flags)                          \
-    ((space) = (cast)malloc((u_long)(size)));                           \
+    ((space) = (cast)sctp_userspace_malloc((size_t)(size)));            \
     do {								\
-        if (flags & M_ZERO) {                                            \
+        if (((flags) & M_ZERO) && ((space) != 0)) {                      \
 	  memset(space,0,size);                                         \
 	}								\
     } while (0);

@@ -79,7 +79,20 @@ void mbuf_initialize(void *);
  * Note:umem_zone_t is a pointer.
  */
 #if defined(SCTP_SIMPLE_ALLOCATOR)
-typedef size_t sctp_zone_t;
+/* Elements of one size, with lists of freed ones to reuse unless lists is 0. */
+struct sctp_zone_list;
+struct sctp_zone {
+	size_t size;
+	struct sctp_zone_list *lists;
+	unsigned int list_limit; /* the number of elements each list keeps */
+};
+typedef struct sctp_zone sctp_zone_t;
+
+void sctp_zone_init(struct sctp_zone *zone, size_t size);
+void sctp_zone_set_cache(struct sctp_zone *zone, unsigned int limit);
+void *sctp_zone_get(struct sctp_zone *zone);
+void sctp_zone_free(struct sctp_zone *zone, void *element);
+void sctp_zone_destroy(struct sctp_zone *zone);
 #else
 typedef umem_cache_t *sctp_zone_t;
 #endif

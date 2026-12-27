@@ -6973,7 +6973,7 @@ sctp_setopt(struct socket *so, int optname, void *optval, size_t optsize,
 	case SCTP_EVENT:
 	{
 		struct sctp_event *event;
-		uint32_t event_type;
+		uint64_t event_type;
 
 		SCTP_CHECK_AND_CAST(event, optval, struct sctp_event, optsize);
 		SCTP_FIND_STCB(inp, stcb, event->se_assoc_id);

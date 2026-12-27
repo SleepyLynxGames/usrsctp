@@ -8,6 +8,7 @@ include_dirs = include_directories(
 # Sources
 sources = files([
     'user_environment.c',
+    'user_malloc.c',
     'user_mbuf.c',
     'user_recv_thread.c',
     'user_socket.c',

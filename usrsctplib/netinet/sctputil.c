@@ -5294,7 +5294,7 @@ sctp_invoke_recv_callback(struct sctp_inpcb *inp,
 		union sctp_sockstore addr;
 		int flags;
 
-		if ((buffer = malloc(length)) == NULL) {
+		if ((buffer = sctp_userspace_malloc(length)) == NULL) {
 			return;
 		}
 		if (inp_read_lock_held == 0) {
@@ -7404,9 +7404,9 @@ sctp_hashinit_flags(int elements, struct malloc_type *type,
 	/*cannot use MALLOC here because it has to be declared or defined
 	  using MALLOC_DECLARE or MALLOC_DEFINE first. */
 	if (flags & HASH_WAITOK)
-		hashtbl = malloc((u_long)hashsize * sizeof(*hashtbl));
+		hashtbl = sctp_userspace_malloc((u_long)hashsize * sizeof(*hashtbl));
 	else if (flags & HASH_NOWAIT)
-		hashtbl = malloc((u_long)hashsize * sizeof(*hashtbl));
+		hashtbl = sctp_userspace_malloc((u_long)hashsize * sizeof(*hashtbl));
 	else {
 #ifdef INVARIANTS
 		SCTP_PRINTF("flag incorrect in hashinit_flags.\n");

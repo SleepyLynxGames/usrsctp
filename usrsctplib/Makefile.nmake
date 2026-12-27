@@ -39,6 +39,7 @@ LINKFLAGS=/LIBPATH:. Ws2_32.lib
 
 usrsctp_OBJECTS = \
 	user_environment.obj \
+	user_malloc.obj \
 	user_mbuf.obj \
 	user_recv_thread.obj \
 	user_socket.obj \
@@ -107,6 +108,9 @@ usrsctp.lib : $(usrsctp_OBJECTS)
 
 user_environment.obj : user_environment.c $(usrsctp_HEADERS)
 	cl $(CVARSDLL) $(CFLAGS) -c user_environment.c
+
+user_malloc.obj : user_malloc.c $(usrsctp_HEADERS)
+	cl $(CVARSDLL) $(CFLAGS) -c user_malloc.c
 
 user_mbuf.obj  : user_mbuf.c $(usrsctp_HEADERS)
 	cl $(CVARSDLL) $(CFLAGS) -c user_mbuf.c

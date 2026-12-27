@@ -6544,6 +6544,12 @@ sctp_pcb_init(void)
 		       sizeof(struct sctp_asconf_ack),
 		       (sctp_max_number_of_assoc * SCTP_BASE_SYSCTL(sctp_chunkscale)));
 
+#if defined(__Userspace__)
+	SCTP_ZONE_SET_CACHE(SCTP_BASE_INFO(ipi_zone_chunk), SCTP_ZONE_CACHE_MESSAGE);
+	SCTP_ZONE_SET_CACHE(SCTP_BASE_INFO(ipi_zone_readq), SCTP_ZONE_CACHE_MESSAGE);
+	SCTP_ZONE_SET_CACHE(SCTP_BASE_INFO(ipi_zone_strmoq), SCTP_ZONE_CACHE_MESSAGE);
+#endif
+
 	/* Master Lock INIT for info structure */
 	SCTP_INP_INFO_LOCK_INIT();
 	SCTP_STATLOG_INIT_LOCK();

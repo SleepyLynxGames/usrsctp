@@ -2,14 +2,15 @@ name: Build with CMake
 
 on:
   push:
-    branches: [ master, github-actions ]
+    branches: [ main ]
   pull_request:
-    branches: [ master ]
+    branches: [ main ]
 
 jobs:
   build:
 
     strategy:
+      fail-fast: false
       matrix:
         platform: [ubuntu-latest, macos-latest, windows-latest]
         cmake_build_type: [Debug, RelWithDebInfo]
@@ -55,3 +56,9 @@ jobs:
               --config ${{ matrix.cmake_build_type }} \
               --target install \
               --clean-first
+
+    - name: Check that steady traffic does not allocate
+      if: runner.os != 'Windows'
+      shell: bash
+      run: |
+        ./cmake_build/programs/test_allocations

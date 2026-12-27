@@ -898,6 +898,31 @@ struct sctp_prstatus {
 
 struct socket;
 
+/*
+ * Replaces malloc() and free() for all memory the library allocates. Passing 0
+ * for both restores the defaults. Must be called while the library is not
+ * initialized: before usrsctp_init(), or after a successful usrsctp_finish().
+ * Must not run at the same time as either of them.
+ *
+ * The functions are called from several threads, some of them while holding
+ * locks of the library, so they must be thread-safe and must not call the library.
+ * malloc_func must return memory aligned as that of malloc(), or 0 if there is
+ * none. free_func is never called with 0.
+ *
+ * A thread receiving from a UDP or raw socket stops for good if it gets 0.
+ * Nothing more arrives on its socket until usrsctp_finish() and a new
+ * usrsctp_init().
+ *
+ * The data passed to the receive callback of usrsctp_socket() is allocated with
+ * malloc_func, and the application has to free it accordingly.
+ *
+ * Returns 0 on success, or -1 with errno set to EINVAL if only one function is
+ * given, or to EBUSY if the library is initialized.
+ */
+int
+usrsctp_set_allocators(void *(*malloc_func)(size_t size),
+                       void (*free_func)(void *ptr));
+
 void
 usrsctp_init(uint16_t,
              int (*)(void *addr, void *buffer, size_t length, uint8_t tos, uint8_t set_df),

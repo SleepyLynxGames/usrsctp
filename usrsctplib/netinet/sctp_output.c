@@ -4066,6 +4066,39 @@ sctp_handle_no_route(struct sctp_tcb *stcb,
 }
 #endif
 
+#if defined(__Userspace__)
+/*
+ * Packets up to this size are copied to the stack for the output callback, only
+ * larger ones are allocated. The default MTU is 1500.
+ */
+#define SCTP_CONN_OUTPUT_STACK_SIZE 2048
+
+static int
+sctp_conn_output(struct sockaddr_conn *sconn, struct mbuf *m, int length,
+                 uint8_t tos, uint8_t set_df)
+{
+	union {
+		char data[SCTP_CONN_OUTPUT_STACK_SIZE];
+		uint64_t align; /* callbacks may access the headers in place */
+	} stack_buffer;
+	char *buffer = stack_buffer.data;
+	int ret;
+
+	if (length > SCTP_CONN_OUTPUT_STACK_SIZE) {
+		buffer = sctp_userspace_malloc(length);
+		if (buffer == 0) {
+			return (ENOMEM);
+		}
+	}
+	m_copydata(m, 0, length, buffer);
+	ret = SCTP_BASE_VAR(conn_output)(sconn->sconn_addr, buffer, length, tos, set_df);
+	if (buffer != stack_buffer.data) {
+		sctp_userspace_free(buffer);
+	}
+	return (ret);
+}
+#endif
+
 static int
 sctp_lowlevel_chunk_output(struct sctp_inpcb *inp,
     struct sctp_tcb *stcb,	/* may be NULL */
@@ -5001,7 +5034,6 @@ sctp_lowlevel_chunk_output(struct sctp_inpcb *inp,
 #if defined(__Userspace__)
 	case AF_CONN:
 	{
-		char *buffer;
 		struct sockaddr_conn *sconn;
 		int len;
 
@@ -5039,14 +5071,7 @@ sctp_lowlevel_chunk_output(struct sctp_inpcb *inp,
 		if (ecn_ok) {
 			tos_value |= sctp_get_ect(stcb);
 		}
-		/* Don't alloc/free for each packet */
-		if ((buffer = malloc(packet_length)) != NULL) {
-			m_copydata(m, 0, packet_length, buffer);
-			ret = SCTP_BASE_VAR(conn_output)(sconn->sconn_addr, buffer, packet_length, tos_value, nofragment_flag);
-			free(buffer);
-		} else {
-			ret = ENOMEM;
-		}
+		ret = sctp_conn_output(sconn, m, packet_length, tos_value, nofragment_flag);
 		sctp_m_freem(m);
 		return (ret);
 	}
@@ -12069,7 +12094,6 @@ sctp_send_resp_msg(struct sockaddr *src, struct sockaddr *dst,
 #if defined(__Userspace__)
 	case AF_CONN:
 	{
-		char *buffer;
 		struct sockaddr_conn *sconn;
 
 		sconn = (struct sockaddr_conn *)src;
@@ -12084,14 +12108,7 @@ sctp_send_resp_msg(struct sockaddr *src, struct sockaddr *dst,
 			sctp_packet_log(mout);
 		}
 #endif
-		/* Don't alloc/free for each packet */
-		if ((buffer = malloc(len)) != NULL) {
-			m_copydata(o_pak, 0, len, buffer);
-			ret = SCTP_BASE_VAR(conn_output)(sconn->sconn_addr, buffer, len, 0, 0);
-			free(buffer);
-		} else {
-			ret = ENOMEM;
-		}
+		ret = sctp_conn_output(sconn, o_pak, len, 0, 0);
 		sctp_m_freem(o_pak);
 		break;
 	}
@@ -13558,10 +13575,10 @@ sctp_lower_sosend(struct socket *so,
 #endif
 	struct timeval now;
 	struct sctp_block_entry be;
-	struct sctp_inpcb *inp;
+	struct sctp_inpcb *inp = 0;
 	struct sctp_tcb *stcb = NULL;
 	struct sctp_nets *net;
-	struct sctp_association *asoc;
+	struct sctp_association *asoc = 0;
 	struct sctp_inpcb *t_inp;
 	struct sctp_nonpad_sndrcvinfo *sndrcvninfo;
 	ssize_t sndlen = 0, max_len, local_add_more;
