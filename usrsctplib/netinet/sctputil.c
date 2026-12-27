@@ -5294,7 +5294,7 @@ sctp_invoke_recv_callback(struct sctp_inpcb *inp,
 		union sctp_sockstore addr;
 		int flags;
 
-		if ((buffer = sctp_userspace_malloc(length)) == 0) {
+		if ((buffer = sctp_userspace_malloc(length)) == NULL) {
 			return;
 		}
 		if (inp_read_lock_held == 0) {
