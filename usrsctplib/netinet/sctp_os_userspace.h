@@ -693,22 +693,39 @@ MALLOC_DECLARE(SCTP_M_SOCKOPT);
 
 
 #if defined(SCTP_SIMPLE_ALLOCATOR)
-/*typedef size_t sctp_zone_t;*/
+/* struct sctp_zone and its functions are in user_mbuf.h and user_malloc.c */
 #define SCTP_ZONE_INIT(zone, name, size, number) { \
-	zone = size; \
+	sctp_zone_init(&(zone), size); \
 }
+
+/*
+ * The number of freed elements each zone keeps for reuse. These are the zones
+ * used for every message, all others always use malloc() and free(). Together
+ * they keep at most about 880 KB on 64-bit platforms, per process and not per
+ * association, and only as much as was in use at the same time before.
+ */
+#ifndef SCTP_ZONE_CACHE_MBUF
+#define SCTP_ZONE_CACHE_MBUF		1024	/* 256 bytes each */
+#endif
+#ifndef SCTP_ZONE_CACHE_CLUSTER
+#define SCTP_ZONE_CACHE_CLUSTER		256	/* 2048 bytes each */
+#endif
+#ifndef SCTP_ZONE_CACHE_MESSAGE
+#define SCTP_ZONE_CACHE_MESSAGE		256	/* chunk, readq and strmoq, up to 152 bytes each */
+#endif
+#define SCTP_ZONE_SET_CACHE(zone, limit) sctp_zone_set_cache(&(zone), limit)
 
 /* __Userspace__ SCTP_ZONE_GET: allocate element from the zone */
 #define SCTP_ZONE_GET(zone, type)  \
-        (type *)malloc(zone);
+        (type *)sctp_zone_get(&(zone));
 
 
 /* __Userspace__ SCTP_ZONE_FREE: free element from the zone */
 #define SCTP_ZONE_FREE(zone, element) { \
-	free(element);  \
+	sctp_zone_free(&(zone), element);  \
 }
 
-#define SCTP_ZONE_DESTROY(zone)
+#define SCTP_ZONE_DESTROY(zone) sctp_zone_destroy(&(zone))
 #else
 /*__Userspace__
   Compiling & linking notes: Needs libumem, which has been placed in ./user_lib
@@ -744,6 +761,9 @@ MALLOC_DECLARE(SCTP_M_SOCKOPT);
 /* __Userspace__ SCTP_ZONE_DESTROY: destroy the zone */
 #define SCTP_ZONE_DESTROY(zone) \
 	umem_cache_destroy(zone);
+
+/* umem has its own caches */
+#define SCTP_ZONE_SET_CACHE(zone, limit)
 #endif
 
 /*
@@ -845,7 +865,7 @@ static inline void sctp_userspace_rtalloc(sctp_route_t *ro)
 		return;
 	}
 
-	ro->ro_rt = (sctp_rtentry_t *) malloc(sizeof(sctp_rtentry_t));
+	ro->ro_rt = (sctp_rtentry_t *) sctp_userspace_malloc(sizeof(sctp_rtentry_t));
 	if (ro->ro_rt == NULL)
 		return;
 
@@ -879,7 +899,7 @@ static inline void sctp_userspace_rtfree(sctp_rtentry_t *rt)
 	if(--rt->rt_refcnt > 0) {
 		return;
 	}
-	free(rt);
+	sctp_userspace_free(rt);
 }
 #define rtfree(arg1) sctp_userspace_rtfree(arg1)
 

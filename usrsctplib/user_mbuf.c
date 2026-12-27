@@ -211,7 +211,7 @@ clust_constructor_dup(caddr_t m_clust, struct mbuf* m)
 	u_int *refcnt;
 	int type, size;
 
-	if (m == NULL) {
+	if ((m == 0) || (m_clust == 0)) {
 		return;
 	}
 	/* Assigning cluster of MCLBYTES. TODO: Add jumbo frame functionality */
@@ -227,6 +227,11 @@ clust_constructor_dup(caddr_t m_clust, struct mbuf* m)
 		/*refcnt = (u_int *)umem_cache_alloc(zone_ext_refcnt, UMEM_DEFAULT);*/
 	}
 #endif
+	if (refcnt == 0) {
+		/* Without M_EXT set, the caller sees that there is no cluster. */
+		SCTP_ZONE_FREE(zone_clust, m_clust);
+		return;
+	}
 	*refcnt = 1;
 	m->m_ext.ext_buf = (caddr_t)m_clust;
 	m->m_data = m->m_ext.ext_buf;
@@ -312,7 +317,13 @@ m_getm2(struct mbuf *m, int len, int how, short type, int flags, int allonebuf)
 	while (len > 0) {
 		if ((!allonebuf && len >= MCLBYTES) || (len > (int)(((mbuf_threshold - 1) * MLEN) + MHLEN))) {
 			mb = m_gethdr(how, type);
-			MCLGET(mb, how);
+			if (mb != 0) {
+				MCLGET(mb, how);
+				if ((mb->m_flags & M_EXT) == 0) {
+					m_freem(mb);
+					mb = 0;
+				}
+			}
 			size = MCLBYTES;
 			/* SCTP_BUF_LEN(mb) = MCLBYTES; */
 		} else if (flags & M_PKTHDR) {
@@ -530,6 +541,10 @@ mbuf_initialize(void *dummy)
 								   &clust_mb_args,
 								   NULL, 0);
 #endif
+
+	SCTP_ZONE_SET_CACHE(zone_mbuf, SCTP_ZONE_CACHE_MBUF);
+	SCTP_ZONE_SET_CACHE(zone_clust, SCTP_ZONE_CACHE_CLUSTER);
+	SCTP_ZONE_SET_CACHE(zone_ext_refcnt, SCTP_ZONE_CACHE_CLUSTER);
 
 	/* uma_prealloc() goes here... */
 
@@ -1240,7 +1255,7 @@ m_tag_alloc(uint32_t cookie, int type, int len, int wait)
 
 	if (len < 0)
 		return NULL;
-	t = malloc(len + sizeof(struct m_tag));
+	t = sctp_userspace_malloc(len + sizeof(struct m_tag));
 	if (t == NULL)
 		return NULL;
 	m_tag_setup(t, cookie, type, len);
@@ -1252,7 +1267,7 @@ m_tag_alloc(uint32_t cookie, int type, int len, int wait)
 void
 m_tag_free_default(struct m_tag *t)
 {
-  free(t);
+  sctp_userspace_free(t);
 }
 
 /*

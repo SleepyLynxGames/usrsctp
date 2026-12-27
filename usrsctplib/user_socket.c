@@ -206,7 +206,7 @@ soalloc(void)
 	 * when tearing down the connection.
 	 */
 
-	so = (struct socket *)malloc(sizeof(struct socket));
+	so = (struct socket *)sctp_userspace_malloc(sizeof(struct socket));
 
 	if (so == NULL) {
 		return (NULL);
@@ -241,7 +241,7 @@ sodealloc(struct socket *so)
 	SOCKBUF_LOCK_DESTROY(&so->so_snd);
 	SOCKBUF_LOCK_DESTROY(&so->so_rcv);
 
-	free(so);
+	sctp_userspace_free(so);
 }
 
 /*
@@ -607,10 +607,10 @@ copyiniov(struct iovec *iovp, u_int iovcnt, struct iovec **iov, int error)
 	if (iovcnt > UIO_MAXIOV)
 		return (error);
 	iovlen = iovcnt * sizeof (struct iovec);
-	*iov = malloc(iovlen); /*, M_IOV, M_WAITOK); */
+	*iov = sctp_userspace_malloc(iovlen); /*, M_IOV, M_WAITOK); */
 	error = copyin(iovp, *iov, iovlen);
 	if (error) {
-		free(*iov); /*, M_IOV); */
+		sctp_userspace_free(*iov); /*, M_IOV); */
 		*iov = NULL;
 	}
 	return (error);
@@ -2725,7 +2725,7 @@ usrsctp_getpaddrs(struct socket *so, sctp_assoc_t id, struct sockaddr **raddrs)
 		}
 	}
 	opt_len = (socklen_t)((size_t)size_of_addresses + sizeof(struct sctp_getaddresses));
-	addrs = calloc(1, (size_t)opt_len);
+	addrs = sctp_userspace_calloc(1, (size_t)opt_len);
 	if (addrs == NULL) {
 		errno = ENOMEM;
 		return (-1);
@@ -2733,7 +2733,7 @@ usrsctp_getpaddrs(struct socket *so, sctp_assoc_t id, struct sockaddr **raddrs)
 	addrs->sget_assoc_id = id;
 	/* Now lets get the array of addresses */
 	if (usrsctp_getsockopt(so, IPPROTO_SCTP, SCTP_GET_PEER_ADDRESSES, addrs, &opt_len) != 0) {
-		free(addrs);
+		sctp_userspace_free(addrs);
 		return (-1);
 	}
 	*raddrs = &addrs->addr[0].sa;
@@ -2777,7 +2777,7 @@ usrsctp_freepaddrs(struct sockaddr *addrs)
 
 	fr_addr = (void *)((caddr_t)addrs - offsetof(struct sctp_getaddresses, addr));
 	/* Now free it */
-	free(fr_addr);
+	sctp_userspace_free(fr_addr);
 }
 
 int
@@ -2800,7 +2800,7 @@ usrsctp_getladdrs(struct socket *so, sctp_assoc_t id, struct sockaddr **raddrs)
 		return (-1);
 	}
 	opt_len = (socklen_t)(size_of_addresses + sizeof(struct sctp_getaddresses));
-	addrs = calloc(1, (size_t)opt_len);
+	addrs = sctp_userspace_calloc(1, (size_t)opt_len);
 	if (addrs == NULL) {
 		errno = ENOMEM;
 		return (-1);
@@ -2808,11 +2808,11 @@ usrsctp_getladdrs(struct socket *so, sctp_assoc_t id, struct sockaddr **raddrs)
 	addrs->sget_assoc_id = id;
 	/* Now lets get the array of addresses */
 	if (usrsctp_getsockopt(so, IPPROTO_SCTP, SCTP_GET_LOCAL_ADDRESSES, addrs, &opt_len) != 0) {
-		free(addrs);
+		sctp_userspace_free(addrs);
 		return (-1);
 	}
 	if (size_of_addresses == 0) {
-		free(addrs);
+		sctp_userspace_free(addrs);
 		return (0);
 	}
 	*raddrs = &addrs->addr[0].sa;
@@ -2856,7 +2856,7 @@ usrsctp_freeladdrs(struct sockaddr *addrs)
 
 	fr_addr = (void *)((caddr_t)addrs - offsetof(struct sctp_getaddresses, addr));
 	/* Now free it */
-	free(fr_addr);
+	sctp_userspace_free(fr_addr);
 }
 
 #ifdef INET
@@ -3203,7 +3203,7 @@ usrsctp_dumppacket(const void *buf, size_t len, int outbound)
 	if ((len == 0) || (buf == NULL)) {
 		return (NULL);
 	}
-	if ((dump_buf = malloc(PREAMBLE_LENGTH + strlen(HEADER) + 3 * len + strlen(TRAILER) + 1)) == NULL) {
+	if ((dump_buf = sctp_userspace_malloc(PREAMBLE_LENGTH + strlen(HEADER) + 3 * len + strlen(TRAILER) + 1)) == NULL) {
 		return (NULL);
 	}
 	pos = 0;
@@ -3214,14 +3214,14 @@ usrsctp_dumppacket(const void *buf, size_t len, int outbound)
 	if (snprintf(dump_buf, PREAMBLE_LENGTH + 1, PREAMBLE_FORMAT,
 	             outbound ? 'O' : 'I',
 	             t.tm_hour, t.tm_min, t.tm_sec, (long)(1000 * tb.millitm)) < 0) {
-		free(dump_buf);
+		sctp_userspace_free(dump_buf);
 		return (NULL);
 	}
 #else
 	if (_snprintf_s(dump_buf, PREAMBLE_LENGTH + 1, PREAMBLE_LENGTH, PREAMBLE_FORMAT,
 	                outbound ? 'O' : 'I',
 	                t.tm_hour, t.tm_min, t.tm_sec, (long)(1000 * tb.millitm)) < 0) {
-		free(dump_buf);
+		sctp_userspace_free(dump_buf);
 		return (NULL);
 	}
 #endif
@@ -3232,7 +3232,7 @@ usrsctp_dumppacket(const void *buf, size_t len, int outbound)
 	if (snprintf(dump_buf, PREAMBLE_LENGTH + 1, PREAMBLE_FORMAT,
 	             outbound ? 'O' : 'I',
 	             t.tm_hour, t.tm_min, t.tm_sec, (long)tv.tv_usec) < 0) {
-		free(dump_buf);
+		sctp_userspace_free(dump_buf);
 		return (NULL);
 	}
 #endif
@@ -3267,7 +3267,7 @@ usrsctp_dumppacket(const void *buf, size_t len, int outbound)
 void
 usrsctp_freedumpbuffer(char *buf)
 {
-	free(buf);
+	sctp_userspace_free(buf);
 }
 
 void

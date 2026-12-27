@@ -305,7 +305,7 @@ recv_function_raw(void *arg)
 	memset(&src, 0, sizeof(struct sockaddr_in));
 	memset(&dst, 0, sizeof(struct sockaddr_in));
 
-	recvmbuf = malloc(sizeof(struct mbuf *) * MAXLEN_MBUF_CHAIN);
+	recvmbuf = sctp_userspace_malloc(sizeof(struct mbuf *) * MAXLEN_MBUF_CHAIN);
 
 	while (1) {
 		for (i = 0; i < to_fill; i++) {
@@ -447,7 +447,7 @@ recv_function_raw(void *arg)
 		m_free(recvmbuf[i]);
 	}
 	/* free the array itself */
-	free(recvmbuf);
+	sctp_userspace_free(recvmbuf);
 	SCTPDBG(SCTP_DEBUG_USR, "%s: Exiting SCTP/IP4 rcv\n", __func__);
 	return (NULL);
 }
@@ -492,7 +492,7 @@ recv_function_raw6(void *arg)
 
 	sctp_userspace_set_threadname("SCTP/IP6 rcv");
 
-	recvmbuf6 = malloc(sizeof(struct mbuf *) * MAXLEN_MBUF_CHAIN);
+	recvmbuf6 = sctp_userspace_malloc(sizeof(struct mbuf *) * MAXLEN_MBUF_CHAIN);
 
 	for (;;) {
 		for (i = 0; i < to_fill; i++) {
@@ -642,7 +642,7 @@ recv_function_raw6(void *arg)
 		m_free(recvmbuf6[i]);
 	}
 	/* free the array itself */
-	free(recvmbuf6);
+	sctp_userspace_free(recvmbuf6);
 	SCTPDBG(SCTP_DEBUG_USR, "%s: Exiting SCTP/IP6 rcv\n", __func__);
 	return (NULL);
 }
@@ -690,7 +690,7 @@ recv_function_udp(void *arg)
 
 	sctp_userspace_set_threadname("SCTP/UDP/IP4 rcv");
 
-	udprecvmbuf = malloc(sizeof(struct mbuf *) * MAXLEN_MBUF_CHAIN);
+	udprecvmbuf = sctp_userspace_malloc(sizeof(struct mbuf *) * MAXLEN_MBUF_CHAIN);
 
 	while (1) {
 		for (i = 0; i < to_fill; i++) {
@@ -858,7 +858,7 @@ recv_function_udp(void *arg)
 		m_free(udprecvmbuf[i]);
 	}
 	/* free the array itself */
-	free(udprecvmbuf);
+	sctp_userspace_free(udprecvmbuf);
 	SCTPDBG(SCTP_DEBUG_USR, "%s: Exiting SCTP/UDP/IP4 rcv\n", __func__);
 	return (NULL);
 }
@@ -902,7 +902,7 @@ recv_function_udp6(void *arg)
 
 	sctp_userspace_set_threadname("SCTP/UDP/IP6 rcv");
 
-	udprecvmbuf6 = malloc(sizeof(struct mbuf *) * MAXLEN_MBUF_CHAIN);
+	udprecvmbuf6 = sctp_userspace_malloc(sizeof(struct mbuf *) * MAXLEN_MBUF_CHAIN);
 	while (1) {
 		for (i = 0; i < to_fill; i++) {
 			/* Not getting the packet header. Tests with chain of one run
@@ -1056,7 +1056,7 @@ recv_function_udp6(void *arg)
 		m_free(udprecvmbuf6[i]);
 	}
 	/* free the array itself */
-	free(udprecvmbuf6);
+	sctp_userspace_free(udprecvmbuf6);
 	SCTPDBG(SCTP_DEBUG_USR, "%s: Exiting SCTP/UDP/IP6 rcv\n", __func__);
 	return (NULL);
 }

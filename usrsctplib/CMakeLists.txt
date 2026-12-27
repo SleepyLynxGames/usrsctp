@@ -177,6 +177,7 @@ list(APPEND usrsctp_sources
 	netinet/sctputil.c
 	netinet6/sctp6_usrreq.c
 	user_environment.c
+	user_malloc.c
 	user_mbuf.c
 	user_recv_thread.c
 	user_socket.c

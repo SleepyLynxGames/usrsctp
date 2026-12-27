@@ -243,7 +243,7 @@ win_if_nametoindex(const char *ifname)
 	if (status != ERROR_BUFFER_OVERFLOW) {
 		return 0;
 	}
-	addresses = malloc(size);
+	addresses = sctp_userspace_malloc(size);
 	status = GetAdaptersAddresses(AF_UNSPEC, 0, NULL, addresses, &size);
 	if (status == ERROR_SUCCESS) {
 		for (addr = addresses; addr; addr = addr->Next) {
@@ -254,7 +254,7 @@ win_if_nametoindex(const char *ifname)
 		}
 	}
 
-	free(addresses);
+	sctp_userspace_free(addresses);
 	return index;
 }
 
