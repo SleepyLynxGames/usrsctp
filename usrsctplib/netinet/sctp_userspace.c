@@ -174,7 +174,7 @@ sctp_userspace_get_mtu_from_ifn(uint32_t if_index)
 				goto cleanup;
 			}
 		}
-		if ((pAdapterAddrs = (PIP_ADAPTER_ADDRESSES) GlobalAlloc(GPTR, AdapterAddrsSize)) == NULL) {
+		if ((pAdapterAddrs = (PIP_ADAPTER_ADDRESSES)sctp_userspace_calloc(1, AdapterAddrsSize)) == NULL) {
 			SCTPDBG(SCTP_DEBUG_USR, "Memory allocation error!\n");
 			mtu = -1;
 			goto cleanup;
@@ -192,7 +192,7 @@ sctp_userspace_get_mtu_from_ifn(uint32_t if_index)
 		}
 	cleanup:
 		if (pAdapterAddrs != NULL) {
-			GlobalFree(pAdapterAddrs);
+			sctp_userspace_free(pAdapterAddrs);
 		}
 #endif
 	}
