@@ -41,6 +41,8 @@
  *   reuse. Fails if the library was built with lower SCTP_ZONE_CACHE_* limits.
  * - Bursts larger than what is kept for reuse arrive intact, and the memory
  *   kept afterwards is bounded.
+ * - Sending fails cleanly when a cluster or its reference count cannot be
+ *   allocated, and works again afterwards.
  * - Messages sent and received by several threads at once arrive intact.
  * - After usrsctp_finish(), everything has been freed, with the function
  *   matching the one it was allocated with.
@@ -102,6 +104,8 @@ static atomic_ulong allocations;
 static atomic_long live_blocks, live_bytes;
 static atomic_int threads_running;
 static atomic_int receiver_turn;
+static atomic_size_t failing_size; /* allocations of this size fail, 0 for none */
+static atomic_ulong failed_allocations;
 
 #define CHECK(condition) do { \
 	if (!(condition)) { \
@@ -115,6 +119,10 @@ counting_malloc(size_t size)
 {
 	struct header *header;
 
+	if (size != 0 && size == atomic_load(&failing_size)) {
+		atomic_fetch_add(&failed_allocations, 1);
+		return (0);
+	}
 	header = malloc(HEADER_SIZE + size);
 	if (header == 0) {
 		return (0);
@@ -444,6 +452,47 @@ test_burst(void)
 	CHECK(kept - before < KEPT_LIMIT);
 }
 
+static void
+test_failure(void)
+{
+	/* A cluster, and its reference count in the smallest element of a zone */
+	static const size_t sizes[] = { 2048, sizeof(void *) };
+	char message[MAX_MESSAGE_SIZE];
+	unsigned long before;
+	unsigned int accepted;
+	size_t i;
+	ssize_t n;
+	int ms;
+
+	for (i = 0; i < sizeof(sizes) / sizeof(sizes[0]); i++) {
+		before = atomic_load(&failed_allocations);
+		atomic_store(&failing_size, sizes[i]);
+		/* Nothing is delivered, so this uses up what is kept for reuse */
+		for (accepted = 0; ; accepted++) {
+			CHECK(accepted < BURST_MESSAGES);
+			fill_message(message, endpoint_a.sent, MAX_MESSAGE_SIZE);
+			n = usrsctp_sendv(endpoint_a.sock, message, MAX_MESSAGE_SIZE, 0, 0, 0, 0, SCTP_SENDV_NOINFO, 0);
+			if (n < 0) {
+				break;
+			}
+			CHECK(n == MAX_MESSAGE_SIZE);
+			endpoint_a.sent++;
+		}
+		CHECK(errno == EFAULT);
+		CHECK(atomic_load(&failed_allocations) > before);
+		atomic_store(&failing_size, 0);
+		/* What was accepted arrives, and so does what is sent from now on */
+		CHECK(send_message(&endpoint_a, MAX_MESSAGE_SIZE));
+		for (ms = 0; endpoint_b.received != endpoint_a.sent; ms++) {
+			CHECK(ms < TIMEOUT_MS);
+			while (deliver(&endpoint_b) + deliver(&endpoint_a) + receive_messages(&endpoint_b, MAX_MESSAGE_SIZE) > 0)
+				;
+			usleep(1000);
+		}
+		printf("Failing %4zu bytes:   send refused after %u messages, all of them arrived\n", sizes[i], accepted);
+	}
+}
+
 static void *
 send_thread(void *arg)
 {
@@ -544,6 +593,7 @@ run(void)
 	test_steady();
 	test_steady_threads();
 	test_burst();
+	test_failure();
 	test_threads();
 
 	linger.l_onoff = 1;
