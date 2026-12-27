@@ -701,7 +701,7 @@ MALLOC_DECLARE(SCTP_M_SOCKOPT);
 /*
  * The number of freed elements each zone keeps for reuse. These are the zones
  * used for every message, all others always use malloc() and free(). Together
- * they keep at most about 880 KB on 64-bit platforms, per process and not per
+ * they keep at most about 900 KB on 64-bit platforms, per process and not per
  * association, and only as much as was in use at the same time before.
  */
 #ifndef SCTP_ZONE_CACHE_MBUF

@@ -41,7 +41,7 @@
  * Free lists hide a use after free from AddressSanitizer and the use of
  * uninitialized memory from MemorySanitizer.
  */
-#if defined(__SANITIZE_ADDRESS__)
+#if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_HWADDRESS__)
 #define SCTP_ZONE_NO_CACHE
 #elif defined(__has_feature)
 #if __has_feature(address_sanitizer) || __has_feature(hwaddress_sanitizer) || __has_feature(memory_sanitizer)
@@ -108,40 +108,133 @@ sctp_userspace_free(void *ptr)
 
 #if defined(SCTP_SIMPLE_ALLOCATOR)
 #if defined(_WIN32)
-#define ZONE_LOCK_INIT(zone)	InitializeCriticalSection(&(zone)->mtx)
-#define ZONE_LOCK_DESTROY(zone)	DeleteCriticalSection(&(zone)->mtx)
-#define ZONE_LOCK(zone)		EnterCriticalSection(&(zone)->mtx)
-#define ZONE_UNLOCK(zone)	LeaveCriticalSection(&(zone)->mtx)
+#define LIST_LOCK_INIT(list)	InitializeCriticalSection(&(list)->mtx)
+#define LIST_LOCK_DESTROY(list)	DeleteCriticalSection(&(list)->mtx)
+#define LIST_LOCK(list)		EnterCriticalSection(&(list)->mtx)
+#define LIST_UNLOCK(list)	LeaveCriticalSection(&(list)->mtx)
 #else
-#define ZONE_LOCK_INIT(zone)	(void)pthread_mutex_init(&(zone)->mtx, 0)
-#define ZONE_LOCK_DESTROY(zone)	(void)pthread_mutex_destroy(&(zone)->mtx)
-#define ZONE_LOCK(zone)		(void)pthread_mutex_lock(&(zone)->mtx)
-#define ZONE_UNLOCK(zone)	(void)pthread_mutex_unlock(&(zone)->mtx)
+#define LIST_LOCK_INIT(list)	(void)pthread_mutex_init(&(list)->mtx, 0)
+#define LIST_LOCK_DESTROY(list)	(void)pthread_mutex_destroy(&(list)->mtx)
+#define LIST_LOCK(list)		(void)pthread_mutex_lock(&(list)->mtx)
+#define LIST_UNLOCK(list)	(void)pthread_mutex_unlock(&(list)->mtx)
 #endif
+
+/* The count is written with the lock held, but also read without it. */
+#if defined(_MSC_VER)
+#define THREAD_LOCAL __declspec(thread)
+#define COUNT_LOAD(list)	(*(volatile unsigned int *)&(list)->count)
+#define COUNT_STORE(list, value) (*(volatile unsigned int *)&(list)->count = (value))
+#else
+#define THREAD_LOCAL __thread
+#define COUNT_LOAD(list)	__atomic_load_n(&(list)->count, __ATOMIC_RELAXED)
+#define COUNT_STORE(list, value) __atomic_store_n(&(list)->count, (value), __ATOMIC_RELAXED)
+#endif
+
+/*
+ * With a single list per zone, threads handling different associations would
+ * wait for each other. Each thread therefore prefers one of several lists, and
+ * uses the others only if its own is empty or full.
+ */
+#define ZONE_LISTS 8
+#define ZONE_BATCH 16 /* the number of elements to take from another list */
+
+struct sctp_zone_list {
+	userland_mutex_t mtx;
+	void *head; /* a free element holds the pointer to the next one */
+	unsigned int count;
+	char padding[64]; /* keeps the lists in different cache lines */
+};
+
+static unsigned int
+sctp_zone_list_index(void)
+{
+	static int threads = 0;
+	static THREAD_LOCAL unsigned int number = 0; /* 0 if not assigned yet */
+
+	if (number == 0) {
+		number = 1 + (unsigned int)atomic_fetchadd_int(&threads, 1) % ZONE_LISTS;
+	}
+	return (number - 1);
+}
+
+/* Takes up to max elements, linked to each other. */
+static void *
+sctp_zone_list_take(struct sctp_zone_list *list, unsigned int max)
+{
+	void *first, *last;
+	unsigned int n;
+
+	if (COUNT_LOAD(list) == 0) {
+		return (0);
+	}
+	LIST_LOCK(list);
+	first = list->head;
+	if (first != 0) {
+		last = first;
+		for (n = 1; (n < max) && (*(void **)last != 0); n++) {
+			last = *(void **)last;
+		}
+		list->head = *(void **)last;
+		*(void **)last = 0;
+		COUNT_STORE(list, list->count - n);
+	}
+	LIST_UNLOCK(list);
+	return (first);
+}
+
+/* Returns 0 if the list is full. */
+static int
+sctp_zone_list_put(struct sctp_zone_list *list, void *element, unsigned int limit)
+{
+	int done = 0;
+
+	if (COUNT_LOAD(list) >= limit) {
+		return (0);
+	}
+	LIST_LOCK(list);
+	if (list->count < limit) {
+		*(void **)element = list->head;
+		list->head = element;
+		COUNT_STORE(list, list->count + 1);
+		done = 1;
+	}
+	LIST_UNLOCK(list);
+	return (done);
+}
 
 void
 sctp_zone_init(struct sctp_zone *zone, size_t size)
 {
-	ZONE_LOCK_INIT(zone);
-	zone->free_list = 0;
-	/* A free element holds the pointer to the next one. */
 	zone->size = (size < sizeof(void *)) ? sizeof(void *) : size;
-	zone->free_count = 0;
-	zone->free_limit = 0;
+	zone->lists = 0;
+	zone->list_limit = 0;
 }
 
 /*
- * Keep up to limit freed elements for reuse. Must be called before the zone
- * is used. Without it, a zone is plain malloc() and free().
+ * Keep up to limit freed elements for reuse, rounded down to a multiple of
+ * ZONE_LISTS. Must be called before the zone is used. Without it, a zone is
+ * plain malloc() and free().
  */
 void
 sctp_zone_set_cache(struct sctp_zone *zone, unsigned int limit)
 {
 #if defined(SCTP_ZONE_NO_CACHE)
+	(void)zone;
 	(void)limit;
-	zone->free_limit = 0;
 #else
-	zone->free_limit = limit;
+	unsigned int i;
+
+	if (limit < ZONE_LISTS) {
+		return;
+	}
+	zone->lists = sctp_userspace_calloc(ZONE_LISTS, sizeof(struct sctp_zone_list));
+	if (zone->lists == 0) {
+		return;
+	}
+	for (i = 0; i < ZONE_LISTS; i++) {
+		LIST_LOCK_INIT(&zone->lists[i]);
+	}
+	zone->list_limit = limit / ZONE_LISTS;
 #endif
 }
 
@@ -149,52 +242,67 @@ sctp_zone_set_cache(struct sctp_zone *zone, unsigned int limit)
 void *
 sctp_zone_get(struct sctp_zone *zone)
 {
-	void *element = 0;
+	void *element, *rest, *next;
+	unsigned int i, own;
 
-	if (zone->free_limit > 0) {
-		ZONE_LOCK(zone);
-		element = zone->free_list;
+	if (zone->lists != 0) {
+		own = sctp_zone_list_index();
+		element = sctp_zone_list_take(&zone->lists[own], 1);
 		if (element != 0) {
-			zone->free_list = *(void **)element;
-			zone->free_count--;
+			return (element);
 		}
-		ZONE_UNLOCK(zone);
+		for (i = 1; i < ZONE_LISTS; i++) {
+			element = sctp_zone_list_take(&zone->lists[(own + i) % ZONE_LISTS], ZONE_BATCH);
+			if (element != 0) {
+				/* Keep the others, so that the next calls find them. */
+				for (rest = *(void **)element; rest != 0; rest = next) {
+					next = *(void **)rest;
+					sctp_zone_free(zone, rest);
+				}
+				return (element);
+			}
+		}
 	}
-	if (element == 0) {
-		element = sctp_userspace_malloc(zone->size);
-	}
-	return (element);
+	return (sctp_userspace_malloc(zone->size));
 }
 
 void
 sctp_zone_free(struct sctp_zone *zone, void *element)
 {
+	unsigned int i, own;
+
 	if (element == 0) {
 		return;
 	}
-	if (zone->free_limit > 0) {
-		ZONE_LOCK(zone);
-		if (zone->free_count < zone->free_limit) {
-			*(void **)element = zone->free_list;
-			zone->free_list = element;
-			zone->free_count++;
-			element = 0;
+	if (zone->lists != 0) {
+		own = sctp_zone_list_index();
+		for (i = 0; i < ZONE_LISTS; i++) {
+			if (sctp_zone_list_put(&zone->lists[(own + i) % ZONE_LISTS], element, zone->list_limit)) {
+				return;
+			}
 		}
-		ZONE_UNLOCK(zone);
 	}
 	sctp_userspace_free(element);
 }
 
+/* Must not be called while other threads use the zone. */
 void
 sctp_zone_destroy(struct sctp_zone *zone)
 {
 	void *element;
+	unsigned int i;
 
-	while ((element = zone->free_list) != 0) {
-		zone->free_list = *(void **)element;
-		sctp_userspace_free(element);
+	if (zone->lists == 0) {
+		return;
 	}
-	zone->free_count = 0;
-	ZONE_LOCK_DESTROY(zone);
+	for (i = 0; i < ZONE_LISTS; i++) {
+		while ((element = zone->lists[i].head) != 0) {
+			zone->lists[i].head = *(void **)element;
+			sctp_userspace_free(element);
+		}
+		LIST_LOCK_DESTROY(&zone->lists[i]);
+	}
+	sctp_userspace_free(zone->lists);
+	zone->lists = 0;
 }
 #endif

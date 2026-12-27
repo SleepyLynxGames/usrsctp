@@ -33,8 +33,9 @@
  * - The allocators can only be replaced as a pair, and while the library is not
  *   initialized.
  * - After a warm-up, sending, receiving and acknowledging messages of up to
- *   1140 bytes does not allocate. Not checked with AddressSanitizer or
- *   MemorySanitizer, as they disable the reuse.
+ *   1140 bytes does not allocate, also if the receiver is another thread. Not
+ *   checked with AddressSanitizer or MemorySanitizer, as they disable the
+ *   reuse. Fails if the library was built with lower SCTP_ZONE_CACHE_* limits.
  * - Bursts larger than what is kept for reuse arrive intact, and the memory
  *   kept afterwards is bounded.
  * - Messages sent and received by several threads at once arrive intact.
@@ -47,6 +48,7 @@
 #include <arpa/inet.h>
 #include <errno.h>
 #include <pthread.h>
+#include <sched.h>
 #include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -55,7 +57,7 @@
 #include <unistd.h>
 #include <usrsctp.h>
 
-#if defined(__SANITIZE_ADDRESS__)
+#if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_HWADDRESS__)
 #define NO_REUSE
 #elif defined(__has_feature)
 #if __has_feature(address_sanitizer) || __has_feature(hwaddress_sanitizer) || __has_feature(memory_sanitizer)
@@ -96,6 +98,7 @@ static struct endpoint endpoint_a, endpoint_b;
 static atomic_ulong allocations;
 static atomic_long live_blocks, live_bytes;
 static atomic_int threads_running;
+static atomic_int receiver_turn;
 
 #define CHECK(condition) do { \
 	if (!(condition)) { \
@@ -337,6 +340,72 @@ test_steady(void)
 	}
 }
 
+/* Receives on endpoint_b whenever it is its turn */
+static void *
+receiver_thread(void *arg)
+{
+	(void)arg;
+	while (atomic_load(&threads_running)) {
+		if (atomic_load(&receiver_turn)) {
+			deliver(&endpoint_b);
+			receive_messages(&endpoint_b, 0);
+			atomic_store(&receiver_turn, 0);
+		} else {
+			sched_yield();
+		}
+	}
+	return (0);
+}
+
+static void
+send_to_receiver(unsigned int rounds, unsigned int backlog)
+{
+	unsigned int i, k;
+	int ms;
+
+	for (i = 0; i < rounds; i++) {
+		for (k = 0; k < backlog; k++) {
+			CHECK(send_message(&endpoint_a, 0));
+		}
+		for (ms = 0; ; ms++) {
+			atomic_store(&receiver_turn, 1);
+			while (atomic_load(&receiver_turn)) {
+				sched_yield();
+			}
+			deliver(&endpoint_a);
+			if (endpoint_b.received == endpoint_a.sent) {
+				break;
+			}
+			CHECK(ms < TIMEOUT_MS);
+			if (ms > 10) {
+				usleep(1000);
+			}
+		}
+	}
+}
+
+/* One thread allocates what the other one frees */
+static void
+test_steady_threads(void)
+{
+	pthread_t receiver;
+	unsigned long before, after;
+
+	atomic_store(&receiver_turn, 0);
+	atomic_store(&threads_running, 1);
+	CHECK(pthread_create(&receiver, 0, receiver_thread, 0) == 0);
+	send_to_receiver(WARM_UP_ROUNDS, WARM_UP_BACKLOG);
+	before = atomic_load(&allocations);
+	send_to_receiver(STEADY_MESSAGES, 1);
+	after = atomic_load(&allocations);
+	atomic_store(&threads_running, 0);
+	pthread_join(receiver, 0);
+	printf("Steady, two threads:  %lu allocations for %d messages\n", after - before, STEADY_MESSAGES);
+#if !defined(NO_REUSE)
+	CHECK(after == before);
+#endif
+}
+
 static void
 test_burst(void)
 {
@@ -470,6 +539,7 @@ run(void)
 	}
 
 	test_steady();
+	test_steady_threads();
 	test_burst();
 	test_threads();
 

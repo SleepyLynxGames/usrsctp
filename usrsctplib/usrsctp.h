@@ -904,7 +904,7 @@ struct socket;
  * initialized: before usrsctp_init(), or after a successful usrsctp_finish().
  *
  * The functions are called from several threads, some of them while holding
- * locks of the library, so they must be thread-safe and must not call it.
+ * locks of the library, so they must be thread-safe and must not call the library.
  * malloc_func must return memory aligned as that of malloc(), or 0 if there is
  * none. free_func is never called with 0.
  *

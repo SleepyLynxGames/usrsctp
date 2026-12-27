@@ -3203,7 +3203,7 @@ usrsctp_dumppacket(const void *buf, size_t len, int outbound)
 	if ((len == 0) || (buf == NULL)) {
 		return (NULL);
 	}
-	if ((dump_buf = sctp_userspace_malloc(PREAMBLE_LENGTH + strlen(HEADER) + 3 * len + strlen(TRAILER) + 1)) == NULL) {
+	if ((dump_buf = sctp_userspace_malloc(PREAMBLE_LENGTH + strlen(HEADER) + 3 * len + strlen(TRAILER) + 1)) == 0) {
 		return (NULL);
 	}
 	pos = 0;

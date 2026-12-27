@@ -79,16 +79,12 @@ void mbuf_initialize(void *);
  * Note:umem_zone_t is a pointer.
  */
 #if defined(SCTP_SIMPLE_ALLOCATOR)
-/*
- * Elements of one size, with a list of up to free_limit freed ones to reuse.
- * mtx protects free_list and free_count.
- */
+/* Elements of one size, with lists of freed ones to reuse unless lists is 0. */
+struct sctp_zone_list;
 struct sctp_zone {
-	userland_mutex_t mtx;
-	void *free_list;
 	size_t size;
-	unsigned int free_count;
-	unsigned int free_limit;
+	struct sctp_zone_list *lists;
+	unsigned int list_limit; /* the number of elements each list keeps */
 };
 typedef struct sctp_zone sctp_zone_t;
 

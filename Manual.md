@@ -118,7 +118,7 @@ It must be called while usrsctp is not initialized, so before `usrsctp_init()` o
 * Free the results of `usrsctp_getpaddrs()`, `usrsctp_getladdrs()` and `usrsctp_dumppacket()` before changing the functions.
 * Memory allocated by the operating system or by other libraries on behalf of usrsctp is not covered.
 
-usrsctp keeps freed packet buffers and message entries for reuse, so that a steady flow of small messages does not allocate. It keeps at most about 880 KB in total on 64-bit platforms, and frees it in `usrsctp_finish()`. The limits are the `SCTP_ZONE_CACHE_*` macros in `sctp_os_userspace.h`, and can be overridden when compiling. Setting them to 0 disables the reuse, as building with AddressSanitizer or MemorySanitizer does.
+usrsctp keeps freed packet buffers and message entries for reuse, so that a steady flow of small messages does not allocate. It keeps at most about 900 KB in total on 64-bit platforms, and frees it in `usrsctp_finish()`. The limits are the `SCTP_ZONE_CACHE_*` macros in `sctp_os_userspace.h`, and can be overridden when compiling. Setting them to 0 disables the reuse, as building with AddressSanitizer or MemorySanitizer does.
 
 ### usrsctp_finish()
 
