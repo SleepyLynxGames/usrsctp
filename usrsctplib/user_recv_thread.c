@@ -238,7 +238,7 @@ recv_function_route(void *arg)
 					switch (rtmsg->ifa_family) {
 #ifdef INET
 					case AF_INET:
-						sa = (struct sockaddr_in *)malloc(sizeof(struct sockaddr_in));
+						sa = (struct sockaddr_in *)sctp_userspace_malloc(sizeof(struct sockaddr_in));
 						sa->sin_family = rtmsg->ifa_family;
 						sa->sin_port = 0;
 						memcpy(&sa->sin_addr, inp, sizeof(struct in_addr));
@@ -247,7 +247,7 @@ recv_function_route(void *arg)
 #endif
 #ifdef INET6
 					case AF_INET6:
-						sa6 = (struct sockaddr_in6 *)malloc(sizeof(struct sockaddr_in6));
+						sa6 = (struct sockaddr_in6 *)sctp_userspace_malloc(sizeof(struct sockaddr_in6));
 						sa6->sin6_family = rtmsg->ifa_family;
 						sa6->sin6_port = 0;
 						memcpy(&sa6->sin6_addr, inp, sizeof(struct in6_addr));
@@ -306,6 +306,10 @@ recv_function_raw(void *arg)
 	memset(&dst, 0, sizeof(struct sockaddr_in));
 
 	recvmbuf = sctp_userspace_malloc(sizeof(struct mbuf *) * MAXLEN_MBUF_CHAIN);
+	if (recvmbuf == NULL) {
+		SCTP_PRINTF("%s: Out of memory, not receiving.\n", __func__);
+		return (NULL);
+	}
 
 	while (1) {
 		for (i = 0; i < to_fill; i++) {
@@ -314,6 +318,9 @@ recv_function_raw(void *arg)
 			   Have tried both sending and receiving
 			 */
 			recvmbuf[i] = sctp_get_mbuf_for_msg(iovlen, want_header, M_NOWAIT, want_ext, MT_DATA);
+			if (recvmbuf[i] == NULL) {
+				break;
+			}
 #if !defined(_WIN32)
 			recv_iovec[i].iov_base = (caddr_t)recvmbuf[i]->m_data;
 			recv_iovec[i].iov_len = iovlen;
@@ -321,6 +328,14 @@ recv_function_raw(void *arg)
 			recv_iovec[i].buf = (caddr_t)recvmbuf[i]->m_data;
 			recv_iovec[i].len = iovlen;
 #endif
+		}
+		if (i < to_fill) {
+			SCTP_PRINTF("%s: Out of memory, not receiving any more.\n", __func__);
+			/* The remaining ones are not allocated, or already freed. */
+			for (; i < to_fill; i++) {
+				recvmbuf[i] = NULL;
+			}
+			break;
 		}
 		to_fill = 0;
 #if defined(_WIN32)
@@ -444,7 +459,9 @@ recv_function_raw(void *arg)
 		}
 	}
 	for (i = 0; i < MAXLEN_MBUF_CHAIN; i++) {
-		m_free(recvmbuf[i]);
+		if (recvmbuf[i] != NULL) {
+			m_free(recvmbuf[i]);
+		}
 	}
 	/* free the array itself */
 	sctp_userspace_free(recvmbuf);
@@ -493,6 +510,10 @@ recv_function_raw6(void *arg)
 	sctp_userspace_set_threadname("SCTP/IP6 rcv");
 
 	recvmbuf6 = sctp_userspace_malloc(sizeof(struct mbuf *) * MAXLEN_MBUF_CHAIN);
+	if (recvmbuf6 == NULL) {
+		SCTP_PRINTF("%s: Out of memory, not receiving.\n", __func__);
+		return (NULL);
+	}
 
 	for (;;) {
 		for (i = 0; i < to_fill; i++) {
@@ -501,6 +522,9 @@ recv_function_raw6(void *arg)
 			   Have tried both sending and receiving
 			 */
 			recvmbuf6[i] = sctp_get_mbuf_for_msg(iovlen, want_header, M_NOWAIT, want_ext, MT_DATA);
+			if (recvmbuf6[i] == NULL) {
+				break;
+			}
 #if !defined(_WIN32)
 			recv_iovec[i].iov_base = (caddr_t)recvmbuf6[i]->m_data;
 			recv_iovec[i].iov_len = iovlen;
@@ -508,6 +532,14 @@ recv_function_raw6(void *arg)
 			recv_iovec[i].buf = (caddr_t)recvmbuf6[i]->m_data;
 			recv_iovec[i].len = iovlen;
 #endif
+		}
+		if (i < to_fill) {
+			SCTP_PRINTF("%s: Out of memory, not receiving any more.\n", __func__);
+			/* The remaining ones are not allocated, or already freed. */
+			for (; i < to_fill; i++) {
+				recvmbuf6[i] = NULL;
+			}
+			break;
 		}
 		to_fill = 0;
 #if defined(_WIN32)
@@ -639,7 +671,9 @@ recv_function_raw6(void *arg)
 		}
 	}
 	for (i = 0; i < MAXLEN_MBUF_CHAIN; i++) {
-		m_free(recvmbuf6[i]);
+		if (recvmbuf6[i] != NULL) {
+			m_free(recvmbuf6[i]);
+		}
 	}
 	/* free the array itself */
 	sctp_userspace_free(recvmbuf6);
@@ -691,6 +725,10 @@ recv_function_udp(void *arg)
 	sctp_userspace_set_threadname("SCTP/UDP/IP4 rcv");
 
 	udprecvmbuf = sctp_userspace_malloc(sizeof(struct mbuf *) * MAXLEN_MBUF_CHAIN);
+	if (udprecvmbuf == NULL) {
+		SCTP_PRINTF("%s: Out of memory, not receiving.\n", __func__);
+		return (NULL);
+	}
 
 	while (1) {
 		for (i = 0; i < to_fill; i++) {
@@ -699,6 +737,9 @@ recv_function_udp(void *arg)
 			   Have tried both sending and receiving
 			 */
 			udprecvmbuf[i] = sctp_get_mbuf_for_msg(iovlen, want_header, M_NOWAIT, want_ext, MT_DATA);
+			if (udprecvmbuf[i] == NULL) {
+				break;
+			}
 #if !defined(_WIN32)
 			iov[i].iov_base = (caddr_t)udprecvmbuf[i]->m_data;
 			iov[i].iov_len = iovlen;
@@ -706,6 +747,14 @@ recv_function_udp(void *arg)
 			iov[i].buf = (caddr_t)udprecvmbuf[i]->m_data;
 			iov[i].len = iovlen;
 #endif
+		}
+		if (i < to_fill) {
+			SCTP_PRINTF("%s: Out of memory, not receiving any more.\n", __func__);
+			/* The remaining ones are not allocated, or already freed. */
+			for (; i < to_fill; i++) {
+				udprecvmbuf[i] = NULL;
+			}
+			break;
 		}
 		to_fill = 0;
 #if !defined(_WIN32)
@@ -855,7 +904,9 @@ recv_function_udp(void *arg)
 		}
 	}
 	for (i = 0; i < MAXLEN_MBUF_CHAIN; i++) {
-		m_free(udprecvmbuf[i]);
+		if (udprecvmbuf[i] != NULL) {
+			m_free(udprecvmbuf[i]);
+		}
 	}
 	/* free the array itself */
 	sctp_userspace_free(udprecvmbuf);
@@ -903,6 +954,10 @@ recv_function_udp6(void *arg)
 	sctp_userspace_set_threadname("SCTP/UDP/IP6 rcv");
 
 	udprecvmbuf6 = sctp_userspace_malloc(sizeof(struct mbuf *) * MAXLEN_MBUF_CHAIN);
+	if (udprecvmbuf6 == NULL) {
+		SCTP_PRINTF("%s: Out of memory, not receiving.\n", __func__);
+		return (NULL);
+	}
 	while (1) {
 		for (i = 0; i < to_fill; i++) {
 			/* Not getting the packet header. Tests with chain of one run
@@ -910,6 +965,9 @@ recv_function_udp6(void *arg)
 			   Have tried both sending and receiving
 			 */
 			udprecvmbuf6[i] = sctp_get_mbuf_for_msg(iovlen, want_header, M_NOWAIT, want_ext, MT_DATA);
+			if (udprecvmbuf6[i] == NULL) {
+				break;
+			}
 #if !defined(_WIN32)
 			iov[i].iov_base = (caddr_t)udprecvmbuf6[i]->m_data;
 			iov[i].iov_len = iovlen;
@@ -917,6 +975,14 @@ recv_function_udp6(void *arg)
 			iov[i].buf = (caddr_t)udprecvmbuf6[i]->m_data;
 			iov[i].len = iovlen;
 #endif
+		}
+		if (i < to_fill) {
+			SCTP_PRINTF("%s: Out of memory, not receiving any more.\n", __func__);
+			/* The remaining ones are not allocated, or already freed. */
+			for (; i < to_fill; i++) {
+				udprecvmbuf6[i] = NULL;
+			}
+			break;
 		}
 		to_fill = 0;
 
@@ -1053,7 +1119,9 @@ recv_function_udp6(void *arg)
 		}
 	}
 	for (i = 0; i < MAXLEN_MBUF_CHAIN; i++) {
-		m_free(udprecvmbuf6[i]);
+		if (udprecvmbuf6[i] != NULL) {
+			m_free(udprecvmbuf6[i]);
+		}
 	}
 	/* free the array itself */
 	sctp_userspace_free(udprecvmbuf6);
